@@ -131,6 +131,12 @@
     .form-card input:focus{outline:none;border-color:var(--green);background:#fff;}
     .form-card button{width:100%;padding:16px;background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;border:none;border-radius:14px;font-family:inherit;font-weight:900;font-size:18px;cursor:pointer;box-shadow:0 12px 28px -8px rgba(16,185,129,.5);transition:transform .15s;}
     .form-card button:hover{transform:translateY(-2px);}
+    .form-card .payq{border:2px solid rgba(124,58,237,.28);background:#F7F3FF;border-radius:16px;padding:14px 14px 6px;margin:0 0 18px;}
+    .form-card .payq-t{font-weight:800;font-size:16px;color:var(--blue);line-height:1.5;margin:0 2px 10px;text-align:right;}
+    .form-card .payq label.payopt{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15.5px;color:var(--blue);background:#fff;border:2px solid #E5E7EB;border-radius:12px;padding:11px 12px;margin:0 0 8px;cursor:pointer;line-height:1.4;}
+    .form-card .payq label.payopt input{width:20px;height:20px;min-width:20px;margin:0;padding:0;accent-color:#10B981;cursor:pointer;}
+    .form-card .payq label.payopt:has(input:checked){border-color:var(--green);background:#ECFDF5;}
+    .form-card .payq-sale b{color:#7C3AED;font-weight:900;}
     .form-card .tiny{font-size:12.5px;color:rgba(30,58,138,.55);text-align:center;margin:12px 0 0;}
     .consent{display:flex;gap:9px;align-items:flex-start;text-align:right;font-size:13.5px;color:rgba(30,58,138,.8);margin:2px 2px 8px;line-height:1.5;}
     .consent input{width:20px;height:20px;flex-shrink:0;margin-top:2px;accent-color:var(--green);}
@@ -319,6 +325,11 @@
         <h3>אני רוצה לקבוע שיחה עם מיטל</h3>
         <p class="fp">10 שיחות בלבד בחודש. תפסו את המקום שלכם עכשיו.</p>
         <form id="leadForm" onsubmit="return mbLead(event)">
+          <div class="payq" role="radiogroup" aria-labelledby="payq-t-1">
+            <div class="payq-t" id="payq-t-1">הליווי האישי אצלי הוא בתשלום<span class="payq-sale" style="display:none">, ולכבוד חג החנוכה יש <b>35% הנחה</b> עד 12/12</span>. האם אתם מוכנים להשקיע בעצמכם עכשיו?</div>
+            <label class="payopt"><input type="radio" name="pay" value="yes" required> כן, אני מוכן/ה להשקיע בעצמי</label>
+            <label class="payopt"><input type="radio" name="pay" value="no"> כרגע זה לא מתאים לי</label>
+          </div>
           <label for="nm">שם מלא</label>
           <input id="nm" name="nm" type="text" required>
           <label for="ph">טלפון</label>
@@ -422,6 +433,9 @@
     e.preventDefault();
     var f=e.target;
     var nm=f.nm.value.trim(), ph=f.ph.value.trim(), em='';
+    // The payment question comes first in the form. Only "yes" counts as a Lead for Facebook,
+    // so the campaigns learn to find people ready to pay. "Not now" is still saved in the sheet.
+    var payEl=f.querySelector('input[name="pay"]:checked'), noPay=!!(payEl&&payEl.value==='no');
     var leadId = 'L'+Date.now()+Math.floor(Math.random()*1000);
     // ?from=madrich means she came off the free guide's thank-you page rather
     // than off an ad, which is worth knowing before Meital calls her back.
@@ -430,7 +444,7 @@
     // שליחת הליד לגוגל שיטס (לא חוסם את המעבר לוואטסאפ)
     if(SHEETS_ENDPOINT){
       try{ fetch(SHEETS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:true,
-        body:JSON.stringify({action:'lead',leadId:leadId,name:nm,phone:ph,email:em,consent:true,source:leadSource})}).catch(function(){}); }catch(err){}
+        body:JSON.stringify({action:'lead',leadId:leadId,name:nm,phone:ph,email:em,consent:true,source:leadSource+(noPay?' · כרגע לא מתאים להשקיע':' · מוכן/ה להשקיע')})}).catch(function(){}); }catch(err){}
     }
     // רישום לרשימת "מתעניינים בליווי" ברב מסר (דרך פרוקסי Vercel, לא חוסם את המעבר)
     try{ fetch('https://metabolife-landing.vercel.app/api/subscribe',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:true,
@@ -445,7 +459,7 @@
     // for browsers (like Facebook's) where opening it from script fails.
     try{ sessionStorage.setItem('mb_lead', JSON.stringify({nm:nm, ph:ph, em:em, leadId:leadId, wa:wa})); }catch(err){}
     try{ window.open(wa,'_blank'); }catch(err){}
-    window.location.href = 'yeutz-thank-you.html?lead='+leadId;
+    window.location.href = 'yeutz-thank-you.html?lead='+leadId+(noPay?'&pay=no':'');
     return false;
   }
 
@@ -466,9 +480,18 @@
       go();
       setTimeout(go, 420);
       setTimeout(go, 900);
-      setTimeout(function(){ if(!cancelled){ var f = document.getElementById('nm'); if(f) try{ f.focus({preventScroll:true}); }catch(err){} } }, 1100);
+      setTimeout(function(){ if(!cancelled){ var f = document.querySelector('#leadForm input[name="pay"]') || document.getElementById('nm'); if(f) try{ f.focus({preventScroll:true}); }catch(err){} } }, 1100);
     });
   });
+  </script>
+
+  <script>
+  // Hanukkah offer: the line is hidden by default and shows only until the end of 12/12/2026
+  // (Israel time), so the page goes back to the plain question on its own afterwards.
+  (function(){
+    if(Date.now() < Date.parse('2026-12-13T00:00:00+02:00'))
+      document.querySelectorAll('.payq-sale').forEach(function(el){ el.style.display='inline'; });
+  })();
   </script>
 
 </body>
