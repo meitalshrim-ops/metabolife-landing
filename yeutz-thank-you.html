@@ -99,12 +99,8 @@
     // and a refresh finds the id already marked as sent.
     var m=location.search.match(/[?&]lead=(\w+)/), leadId=m?m[1]:'', key='mb_lead_sent_'+leadId, sent=false;
     try{ sent=sessionStorage.getItem(key)==='1'; }catch(err){}
-    // ?pay=no: she answered "not now" to the payment question. She is in the sheet, but she is
-    // not a Lead for Facebook, so the campaigns don't learn to look for more people like her.
-    var noPay=/[?&]pay=no(&|$)/.test(location.search);
     if(leadId && !sent && window.fbq){
-      if(noPay) fbq('trackCustom','LeadNotReady',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
-      else fbq('track','Lead',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
+      fbq('track','Lead',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
       try{ sessionStorage.setItem(key,'1'); }catch(err){}
     }
     // The quiz gets the lead id, so her answers land in the same sheet row and no second Lead fires.
