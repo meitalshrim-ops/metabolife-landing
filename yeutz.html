@@ -138,6 +138,9 @@
     .form-card .payq label.payopt{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15.5px;color:var(--blue);background:#fff;border:2px solid #E5E7EB;border-radius:12px;padding:11px 12px;margin:0 0 8px;cursor:pointer;line-height:1.4;}
     .form-card .payq label.payopt input{width:20px;height:20px;min-width:20px;margin:0;padding:0;accent-color:#10B981;cursor:pointer;}
     .form-card .payq label.payopt:has(input:checked){border-color:var(--green);background:#ECFDF5;}
+    .form-card .payq-free{display:none;background:#fff;border:2px solid var(--green);border-radius:14px;padding:16px 14px;margin:0 0 8px;font-weight:700;font-size:16px;color:var(--blue);line-height:1.6;text-align:center;}
+    .form-card form.is-free .payq-free{display:block;}
+    .form-card form.is-free > :not(.payq):not(.payq-free){display:none !important;}
     .form-card .tiny{font-size:12.5px;color:rgba(30,58,138,.55);text-align:center;margin:12px 0 0;}
     .consent{display:flex;gap:9px;align-items:flex-start;text-align:right;font-size:13.5px;color:rgba(30,58,138,.8);margin:2px 2px 8px;line-height:1.5;}
     .consent input{width:20px;height:20px;flex-shrink:0;margin-top:2px;accent-color:var(--green);}
@@ -334,6 +337,7 @@
             <label class="payopt"><input type="radio" name="pay" value="details"> כן, בכפוף לקבלת פרטים ועלויות.</label>
             <label class="payopt"><input type="radio" name="pay" value="free"> כרגע אני מחפש/ת פתרון ללא עלות.</label>
           </div>
+          <div class="payq-free" aria-live="polite">תודה על הכנות 🙏<br>התכנית שלי היא ליווי אישי בתשלום, ולכן כרגע היא לא מתאימה.</div>
           <label for="nm">שם מלא</label>
           <input id="nm" name="nm" type="text" required>
           <label for="ph">טלפון</label>
@@ -433,13 +437,27 @@
   var SHEETS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbx-AippVj03Dg71r9o5tj4KXIPnlDcPfE7tfyiFcUuUBEQZYDBBMG978JMaNDXptQvfQg/exec';
   // Meta's pixel holds a rule that counts a click on this exact button text as a Lead, on top
   // of the Lead the thank-you page sends. The invisible &zwnj; in the button text stops it matching.
+  // "Looking for something free" hides the name, phone and send button and shows Meital's
+  // short note in their place, so that visitor cannot leave details (her decision, 30/11).
+  function mbPaySync(form){
+    var c=form.querySelector('input[name="pay"]:checked');
+    form.classList.toggle('is-free', !!c && c.value==='free');
+  }
+  document.addEventListener('change', function(e){
+    var t=e.target;
+    if(t && t.name==='pay' && t.form) mbPaySync(t.form);
+  });
+  window.addEventListener('pageshow', function(){
+    document.querySelectorAll('form').forEach(function(f){ if(f.querySelector('input[name="pay"]')) mbPaySync(f); });
+  });
   function mbLead(e){
     e.preventDefault();
     var f=e.target;
     var nm=f.nm.value.trim(), ph=f.ph.value.trim(), em='';
-    // The filter question comes first in the form. Both "yes" answers count as a Lead for Facebook;
-    // "looking for something free" is still saved in the sheet but fires LeadNotReady instead.
+    // The filter question comes first in the form. Both "yes" answers count as a Lead for Facebook.
+    // "Looking for something free" hides the details (mbPaySync), so nothing is sent for it.
     var payEl=f.querySelector('input[name="pay"]:checked'), payVal=payEl?payEl.value:'', noPay=(payVal==='free');
+    if(noPay){ mbPaySync(f); return false; }
     var payTxt={yes:' · מוכן/ה להשקיע',details:' · כן, בכפוף לפרטים ועלויות',free:' · מחפש/ת פתרון ללא עלות'}[payVal]||'';
     var leadId = 'L'+Date.now()+Math.floor(Math.random()*1000);
     // ?from=madrich means she came off the free guide's thank-you page rather
