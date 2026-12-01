@@ -528,13 +528,22 @@
   // of the Lead the thank-you page sends. The invisible &zwnj; in the button text stops it matching.
   // "Looking for something free" hides the name, phone and send button and shows Meital's
   // short note in their place, so that visitor cannot leave details (her decision, 30/11).
+  // Three seconds later the visitor is sent on to her Instagram (her decision, 1/12). Changing
+  // the answer within those seconds cancels it, for someone who tapped it by mistake.
+  var MB_FREE_EXIT='https://www.instagram.com/meital_shrim/', mbFreeTimer=null;
   function mbPaySync(form){
     var c=form.querySelector('input[name="pay"]:checked');
     form.classList.toggle('is-free', !!c && c.value==='free');
   }
   document.addEventListener('change', function(e){
     var t=e.target;
-    if(t && t.name==='pay' && t.form) mbPaySync(t.form);
+    if(!(t && t.name==='pay' && t.form)) return;
+    mbPaySync(t.form);
+    clearTimeout(mbFreeTimer); mbFreeTimer=null;
+    if(t.value==='free' && t.checked){
+      var form=t.form;
+      mbFreeTimer=setTimeout(function(){ if(form.classList.contains('is-free')) window.location.href=MB_FREE_EXIT; }, 3000);
+    }
   });
   window.addEventListener('pageshow', function(){
     document.querySelectorAll('form').forEach(function(f){ if(f.querySelector('input[name="pay"]')) mbPaySync(f); });
