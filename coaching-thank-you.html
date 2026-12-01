@@ -107,6 +107,29 @@
       else fbq('track','Lead',{content_name:'טופס ליווי אישי'},{eventID:leadId});
       try{ sessionStorage.setItem(key,'1'); }catch(err){}
     }
+    // Save the lead to the sheet again from here. The form page sends it too, but WhatsApp opening in the
+    // same moment can cut that request off on a phone (1/12: 4 leads in WhatsApp, 2 in the sheet). The sheet
+    // finds rows by leadId, so when the first request did arrive this only updates that row's time.
+    // Not marked done until a reply comes back; a failed try is repeated when she returns from WhatsApp.
+    var SHEETS_ENDPOINT='https://script.google.com/macros/s/AKfycbx-AippVj03Dg71r9o5tj4KXIPnlDcPfE7tfyiFcUuUBEQZYDBBMG978JMaNDXptQvfQg/exec';
+    var sheetKey='mb_sheet_ok_'+leadId, sheetTries=0, sheetBusy=false;
+    function saveToSheet(){
+      if(!leadId || lead.leadId!==leadId || !lead.ph || sheetBusy || sheetTries>=3) return;
+      try{ if(sessionStorage.getItem(sheetKey)==='1') return; }catch(err){}
+      sheetBusy=true; sheetTries++;
+      var body=JSON.stringify({action:'lead',leadId:leadId,name:lead.nm||'',phone:lead.ph,email:lead.em||'',consent:true,source:lead.src||'דף ליווי אישי'});
+      try{
+        fetch(SHEETS_ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:true,body:body})
+          .then(function(){ sheetBusy=false; try{ sessionStorage.setItem(sheetKey,'1'); }catch(err){} },
+                function(){ sheetBusy=false; });
+      }catch(err){
+        sheetBusy=false;
+        try{ if(navigator.sendBeacon && navigator.sendBeacon(SHEETS_ENDPOINT, body)) sessionStorage.setItem(sheetKey,'1'); }catch(e2){}
+      }
+    }
+    saveToSheet();
+    document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') saveToSheet(); });
+    window.addEventListener('pageshow',function(e){ if(e.persisted) saveToSheet(); });
     // The quiz gets the lead id, so her answers land in the same sheet row and no second Lead fires.
     if(/^[A-Za-z0-9_-]{4,40}$/.test(leadId)) document.getElementById('quizBtn').href='https://metabolife-quiz.vercel.app/?src=coaching&lead='+encodeURIComponent(leadId);
     btn.addEventListener('click',function(){ if(window.fbq)fbq('track','Contact',{content_name:'וואטסאפ ליווי'}); });

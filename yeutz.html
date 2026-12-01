@@ -480,7 +480,7 @@
     // WhatsApp opens here because only code running inside the submit click may open it.
     // The Lead event fires on the thank-you page, which also shows the green button
     // for browsers (like Facebook's) where opening it from script fails.
-    try{ sessionStorage.setItem('mb_lead', JSON.stringify({nm:nm, ph:ph, em:em, leadId:leadId, wa:wa})); }catch(err){}
+    try{ sessionStorage.setItem('mb_lead', JSON.stringify({nm:nm, ph:ph, em:em, leadId:leadId, wa:wa, src:leadSource+payTxt})); }catch(err){}
     try{ window.open(wa,'_blank'); }catch(err){}
     window.location.href = 'yeutz-thank-you.html?lead='+leadId+(noPay?'&pay=no':'');
     return false;
