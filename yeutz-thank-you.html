@@ -95,17 +95,32 @@
     var first=(lead.nm||'').split(/\s+/)[0];
     if(first) document.getElementById('firstName').textContent=first+', ';
 
-    // Lead fires once per submission. No ?lead= means someone opened this page directly,
-    // and a refresh finds the id already marked as sent.
+    // Lead fires once per submission, and only right after the form: this tab must hold the signup the form
+    // saved (mb_lead with the same id). No ?lead= means someone opened this page directly, and a refresh finds
+    // the id already marked as sent.
+    // Opened again later in a new browser session (e.g. the Facebook app reloads it the next day), the tab has
+    // no saved signup: she is already in the sheet and was already counted, so that is LeadReopen, not a second
+    // Lead (2/12: Facebook showed a lead that was in neither the sheet nor WhatsApp).
     var m=location.search.match(/[?&]lead=(\w+)/), leadId=m?m[1]:'', key='mb_lead_sent_'+leadId, sent=false;
-    try{ sent=sessionStorage.getItem(key)==='1'; }catch(err){}
+    var fresh=!!leadId && lead.leadId===leadId;
+    try{ sent=sessionStorage.getItem(key)==='1' || localStorage.getItem(key)==='1'; }catch(err){}
     // ?pay=no: she answered "looking for something free" to the filter question. She is in the sheet, but she is
     // not a Lead for Facebook, so the campaigns don't learn to look for more people like her.
     var noPay=/[?&]pay=no(&|$)/.test(location.search);
-    if(leadId && !sent && window.fbq){
-      if(noPay) fbq('trackCustom','LeadNotReady',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
-      else fbq('track','Lead',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
-      try{ sessionStorage.setItem(key,'1'); }catch(err){}
+    if(leadId && window.fbq){
+      if(fresh && !sent){
+        if(noPay) fbq('trackCustom','LeadNotReady',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
+        else fbq('track','Lead',{content_name:'שיחת ייעוץ אישית'},{eventID:leadId});
+        try{ sessionStorage.setItem(key,'1'); }catch(err){}
+        try{ localStorage.setItem(key,'1'); }catch(err){}
+      } else if(!fresh){
+        var rkey='mb_lead_reopen_'+leadId, seen=false;
+        try{ seen=sessionStorage.getItem(rkey)==='1'; }catch(err){}
+        if(!seen){
+          fbq('trackCustom','LeadReopen',{content_name:'שיחת ייעוץ אישית'});
+          try{ sessionStorage.setItem(rkey,'1'); }catch(err){}
+        }
+      }
     }
     // Save the lead to the sheet again from here. The form page sends it too, but WhatsApp opening in the
     // same moment can cut that request off on a phone (1/12: 4 leads in WhatsApp, 2 in the sheet). The sheet
