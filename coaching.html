@@ -548,6 +548,39 @@
   window.addEventListener('pageshow', function(){
     document.querySelectorAll('form').forEach(function(f){ if(f.querySelector('input[name="pay"]')) mbPaySync(f); });
   });
+  // 3/12: save to the sheet FIRST and wait (up to 4 seconds) for its answer {ok:true}; only then open WhatsApp
+  // and go to the thank-you page. Before, WhatsApp opened in the same moment as the save, and on a phone the
+  // switch could cut the save off (2/12: Facebook got 6 Leads, the sheet and WhatsApp 3 each). The thank-you
+  // page fires Lead only once the sheet has confirmed, so every Lead Facebook counts is a row in the sheet.
+  function mbSaveSheet(body, tries){
+    return fetch(SHEETS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ return !!(j && j.ok); }, function(){ return false; })
+      .then(function(ok){ return (ok || tries<=1) ? ok : mbSaveSheet(body, tries-1); });
+  }
+  function mbSaveThenGo(f, body, leadId, wa, next){
+    var btn=f.querySelector('button[type="submit"]');
+    if(btn){ if(!btn.getAttribute('data-txt')) btn.setAttribute('data-txt', btn.innerHTML); btn.disabled=true; btn.textContent='שולחת...'; }
+    var gone=false;
+    function go(ok){
+      if(gone) return; gone=true;
+      if(ok){ try{ sessionStorage.setItem('mb_sheet_ok_'+leadId,'1'); }catch(err){} }
+      // No answer in time: a beacon outlives the page change, and the thank-you page sends again and waits.
+      else { try{ if(navigator.sendBeacon) navigator.sendBeacon(SHEETS_ENDPOINT, body); }catch(err){} }
+      // Some browsers (Facebook's among them) block this after the wait; the thank-you page has the green button.
+      try{ window.open(wa,'_blank'); }catch(err){}
+      window.location.href=next;
+    }
+    var p=null; try{ p=mbSaveSheet(body, 2); }catch(err){}
+    if(p && p.then) p.then(go, function(){ go(false); }); else go(false);
+    setTimeout(function(){ go(false); }, 4000);
+  }
+  // Back from the thank-you page with the page kept as it was: the button works again.
+  window.addEventListener('pageshow', function(e){
+    if(!e.persisted) return;
+    document.querySelectorAll('button[data-txt]').forEach(function(b){ b.disabled=false; b.innerHTML=b.getAttribute('data-txt'); });
+  });
+
   function mbLead(e){
     e.preventDefault();
     var f=e.target;
@@ -558,22 +591,13 @@
     if(noPay){ mbPaySync(f); return false; }
     var payTxt={yes:' · מוכן/ה להשקיע',details:' · כן, בכפוף לפרטים ועלויות',free:' · מחפש/ת פתרון ללא עלות'}[payVal]||'';
     var leadId='L'+Date.now()+Math.floor(Math.random()*1000);
-    // the lead is written the moment she submits, before WhatsApp is involved
-    if(SHEETS_ENDPOINT){
-      try{ fetch(SHEETS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:true,
-        body:JSON.stringify({action:'lead',leadId:leadId,
-        name:nm,phone:ph,email:'',consent:true,source:'דף ליווי אישי'+payTxt})}).catch(function(){}); }catch(err){}
-    }
+    var sheetBody=JSON.stringify({action:'lead',leadId:leadId,name:nm,phone:ph,email:'',consent:true,source:'דף ליווי אישי'+payTxt});
     var msg='היי מיטל, אשמח לשיחת התאמה אישית לליווי.%0A'+
             'שם: '+encodeURIComponent(nm)+'%0A'+
             'טלפון: '+encodeURIComponent(ph);
     var wa='https://wa.me/972543192961?text='+msg;
-    // WhatsApp opens here because only code running inside the submit click may open it.
-    // The Lead event fires on the thank-you page, which also shows the green button
-    // for browsers (like Facebook's) where opening it from script fails.
     try{ sessionStorage.setItem('mb_lead', JSON.stringify({nm:nm,ph:ph,leadId:leadId,wa:wa,src:'דף ליווי אישי'+payTxt})); }catch(err){}
-    try{ window.open(wa,'_blank'); }catch(err){}
-    window.location.href='coaching-thank-you.html?lead='+leadId+(noPay?'&pay=no':'');
+    mbSaveThenGo(f, sheetBody, leadId, wa, 'coaching-thank-you.html?lead='+leadId+(noPay?'&pay=no':''));
     return false;
   }
 

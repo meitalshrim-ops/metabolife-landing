@@ -107,12 +107,22 @@
     // ?pay=no: she answered "looking for something free" to the filter question. She is in the sheet, but she is
     // not a Lead for Facebook, so the campaigns don't learn to look for more people like her.
     var noPay=/[?&]pay=no(&|$)/.test(location.search);
+    // 3/12: Lead fires only once the sheet has answered {ok:true} for this signup: on the form page, which waits
+    // for the sheet before coming here, or below. So every Lead Facebook counts is a row in the sheet
+    // (2/12: Facebook got 6 Leads, the sheet and WhatsApp 3 each).
+    var okKey='mb_sheet_ok_'+leadId, leadFired=false;
+    function sheetOk(){ try{ return sessionStorage.getItem(okKey)==='1'; }catch(err){ return false; } }
+    function fireLead(){
+      if(leadFired || !fresh || sent || !window.fbq) return;
+      leadFired=true;
+      if(noPay) fbq('trackCustom','LeadNotReady',{content_name:'טופס ליווי אישי'},{eventID:leadId});
+      else fbq('track','Lead',{content_name:'טופס ליווי אישי'},{eventID:leadId});
+      try{ sessionStorage.setItem(key,'1'); }catch(err){}
+      try{ localStorage.setItem(key,'1'); }catch(err){}
+    }
     if(leadId && window.fbq){
       if(fresh && !sent){
-        if(noPay) fbq('trackCustom','LeadNotReady',{content_name:'טופס ליווי אישי'},{eventID:leadId});
-        else fbq('track','Lead',{content_name:'טופס ליווי אישי'},{eventID:leadId});
-        try{ sessionStorage.setItem(key,'1'); }catch(err){}
-        try{ localStorage.setItem(key,'1'); }catch(err){}
+        if(sheetOk()) fireLead();
       } else if(!fresh){
         var rkey='mb_lead_reopen_'+leadId, seen=false;
         try{ seen=sessionStorage.getItem(rkey)==='1'; }catch(err){}
@@ -122,25 +132,27 @@
         }
       }
     }
-    // Save the lead to the sheet again from here. The form page sends it too, but WhatsApp opening in the
-    // same moment can cut that request off on a phone (1/12: 4 leads in WhatsApp, 2 in the sheet). The sheet
-    // finds rows by leadId, so when the first request did arrive this only updates that row's time.
-    // Not marked done until a reply comes back; a failed try is repeated when she returns from WhatsApp.
+    // When the form page did not get the sheet's answer in time (it moves on after 4 seconds), save from here and
+    // wait for the answer. The sheet finds rows by leadId, so a second save only updates that row's time.
+    // A failed try is repeated (up to 4 tries), and again when she comes back from WhatsApp.
     var SHEETS_ENDPOINT='https://script.google.com/macros/s/AKfycbx-AippVj03Dg71r9o5tj4KXIPnlDcPfE7tfyiFcUuUBEQZYDBBMG978JMaNDXptQvfQg/exec';
-    var sheetKey='mb_sheet_ok_'+leadId, sheetTries=0, sheetBusy=false;
+    var sheetTries=0, sheetBusy=false;
     function saveToSheet(){
-      if(!leadId || lead.leadId!==leadId || !lead.ph || sheetBusy || sheetTries>=3) return;
-      try{ if(sessionStorage.getItem(sheetKey)==='1') return; }catch(err){}
-      sheetBusy=true; sheetTries++;
+      if(!fresh || !lead.ph || sheetBusy) return;
+      if(sheetOk()){ fireLead(); return; }
+      if(sheetTries>=4) return;
+      sheetBusy=true; var myTry=++sheetTries;
       var body=JSON.stringify({action:'lead',leadId:leadId,name:lead.nm||'',phone:lead.ph,email:lead.em||'',consent:true,source:lead.src||'דף ליווי אישי'});
+      function retry(){ if(sheetBusy && sheetTries===myTry){ sheetBusy=false; setTimeout(saveToSheet, 3000); } }
+      setTimeout(function(){ if(sheetBusy && sheetTries===myTry) sheetBusy=false; }, 20000);
       try{
-        fetch(SHEETS_ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},keepalive:true,body:body})
-          .then(function(){ sheetBusy=false; try{ sessionStorage.setItem(sheetKey,'1'); }catch(err){} },
-                function(){ sheetBusy=false; });
-      }catch(err){
-        sheetBusy=false;
-        try{ if(navigator.sendBeacon && navigator.sendBeacon(SHEETS_ENDPOINT, body)) sessionStorage.setItem(sheetKey,'1'); }catch(e2){}
-      }
+        fetch(SHEETS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body})
+          .then(function(r){ return r.json(); })
+          .then(function(j){
+            if(j && j.ok){ sheetBusy=false; try{ sessionStorage.setItem(okKey,'1'); }catch(err){} fireLead(); }
+            else retry();
+          }, retry);
+      }catch(err){ retry(); }
     }
     saveToSheet();
     document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') saveToSheet(); });
