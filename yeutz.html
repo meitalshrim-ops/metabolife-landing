@@ -492,6 +492,38 @@
     document.querySelectorAll('button[data-txt]').forEach(function(b){ b.disabled=false; b.innerHTML=b.getAttribute('data-txt'); });
   });
 
+  // Check name and phone before anything is sent (16/12: a joke signup with an
+  // emoji name and an uncallable number reached the sheet and counted as a Lead).
+  // Name: at least 2 letters. Phone: an Israeli number (mobile 05X / 07X, or a
+  // landline 02/03/04/08/09), +972 allowed, spaces and dashes ignored.
+  function mbErr(el,msg){
+    var n=el.nextElementSibling;
+    if(!(n&&n.classList&&n.classList.contains('mb-err'))){
+      if(!msg) return;
+      n=document.createElement('div'); n.className='mb-err'; n.setAttribute('role','alert');
+      n.style.cssText='color:#DC2626;font-size:14px;font-weight:700;margin:-8px 0 12px;text-align:right;';
+      el.parentNode.insertBefore(n, el.nextSibling);
+    }
+    n.textContent=msg; n.style.display=msg?'block':'none';
+    el.style.borderColor=msg?'#DC2626':'';
+  }
+  function mbValid(f){
+    var first=null;
+    var nm=f.nm.value.trim();
+    var letters=(nm.match(/[\u05D0-\u05EAa-zA-Z\u0400-\u04FF\u0600-\u06FF]/g)||[]).length;
+    if(letters<2){ mbErr(f.nm,'נא לכתוב שם'); first=f.nm; } else mbErr(f.nm,'');
+    var d=f.ph.value.replace(/[\s\-\.\(\)\u200e\u200f]/g,'');
+    if(/^(\+|00)?972/.test(d)) d='0'+d.replace(/^(\+|00)?972/,'');
+    var phOk=/^0(5\d{8}|7\d{8}|[23489]\d{7})$/.test(d) && !/(\d)\1{6}$/.test(d);
+    if(!phOk){ mbErr(f.ph,'נא להזין מספר טלפון תקין'); first=first||f.ph; } else mbErr(f.ph,'');
+    if(first){ try{ first.focus(); }catch(err){} return false; }
+    return true;
+  }
+  // Clear the red note as soon as they type (delegated, so the popup form is covered too).
+  document.addEventListener('input', function(e){
+    var t=e.target; if(t && (t.name==='nm'||t.name==='ph')) mbErr(t,'');
+  });
+
   function mbLead(e){
     e.preventDefault();
     var f=e.target;
@@ -500,6 +532,7 @@
     // "Looking for something free" hides the details (mbPaySync), so nothing is sent for it.
     var payEl=f.querySelector('input[name="pay"]:checked'), payVal=payEl?payEl.value:'', noPay=(payVal==='free');
     if(noPay){ mbPaySync(f); return false; }
+    if(!mbValid(f)) return false;
     var payTxt={yes:' · מוכן/ה להשקיע',details:' · כן, בכפוף לפרטים ועלויות',free:' · מחפש/ת פתרון ללא עלות'}[payVal]||'';
     var leadId = 'L'+Date.now()+Math.floor(Math.random()*1000);
     // ?from=madrich means she came off the free guide's thank-you page rather
