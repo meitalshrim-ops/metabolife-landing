@@ -133,9 +133,10 @@
     .personal { background: linear-gradient(to bottom, white 0%, var(--brand-cream-warm) 100%); padding: 20px 0 56px; }
     .personal-card { background: white; border-radius: 32px; padding: 44px 32px; max-width: 720px; margin: 0 auto; box-shadow: 0 20px 60px -10px rgba(30,58,138,0.15); border-right: 4px solid var(--brand-green); }
     .personal-grid { display: grid; grid-template-columns: 1fr; gap: 32px; align-items: center; }
-    @media (min-width: 768px) { .personal-grid { grid-template-columns: 240px 1fr; gap: 36px; } }
-    .personal-image { aspect-ratio: 9/16; background: var(--brand-cream); border-radius: 20px; overflow: hidden; max-width: 240px; margin: 0 auto; }
-    .personal-image img { width: 100%; height: 100%; object-fit: contain; }
+    @media (min-width: 768px) { .personal-grid { grid-template-columns: 290px 1fr; gap: 36px; } }
+    /* the photo keeps its own proportions: no crop, no stretch */
+    .personal-image { border-radius: 20px; overflow: hidden; max-width: 340px; width: 100%; margin: 0 auto; }
+    .personal-image img { width: 100%; height: auto; }
     .personal-text .greeting { font-size: 16px; color: var(--brand-green); font-weight: 700; letter-spacing: 0.5px; margin-bottom: 8px; }
     .personal-text h2 { font-size: 26px; font-weight: 800; color: var(--brand-blue); margin-bottom: 16px; line-height: 1.3; }
     .personal-text p { font-size: 16px; color: rgba(30,58,138,0.85); line-height: 1.75; margin-bottom: 14px; }
@@ -243,7 +244,7 @@
       <div class="personal-card">
         <div class="personal-grid">
           <div class="personal-image">
-            <img src="images/meital-thanks.jpg" alt="מיטל שרים - נטורופתית ומאמנת תזונה" />
+            <img src="images/meital-baby-kitchen.jpg" alt="מיטל שרים במטבח" width="1254" height="1254" />
           </div>
           <div class="personal-text">
             <p class="greeting">✦ הודעה אישית ממיטל ✦</p>
